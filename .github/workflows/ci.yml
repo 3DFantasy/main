@@ -38,8 +38,8 @@ jobs:
         name: unit
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v6
-            - uses: actions/setup-node@v6
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
               with:
                   node-version: 20
                   cache: 'npm'
@@ -53,8 +53,8 @@ jobs:
         name: build
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v6
-            - uses: actions/setup-node@v6
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
               with:
                   node-version: 20
                   cache: 'npm'
@@ -85,8 +85,8 @@ jobs:
             DATABASE_URL: postgresql://postgres:postgres@localhost:5432/threedf_test
 
         steps:
-            - uses: actions/checkout@v6
-            - uses: actions/setup-node@v6
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
               with:
                   node-version: 20
                   cache: 'npm'
@@ -99,7 +99,7 @@ jobs:
         name: docker build
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v6
+            - uses: actions/checkout@v7
             # The deploy workflow copies a real .env from a self-hosted secret.
             # PR CI doesn't have access to it, but the Dockerfile's prod stage
             # copies .env from the build stage — so stub an empty one to let
@@ -139,8 +139,8 @@ jobs:
             DATABASE_URL: postgresql://postgres:postgres@localhost:5432/threedf_test
 
         steps:
-            - uses: actions/checkout@v6
-            - uses: actions/setup-node@v6
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
               with:
                   node-version: 20
                   cache: 'npm'
