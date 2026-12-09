@@ -36,7 +36,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^7.18.7",
-    "remix-auth": "^4.2.0",
+    "remix-auth": "^5.0.1",
     "remix-auth-form": "^3.0.0",
     "remixicon": "^4.5.0",
     "true-myth": "^9.3.1",
