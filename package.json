@@ -58,7 +58,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "@vitest/ui": "^4.1.12",
     "dotenv": "^17.4.2",
-    "dotenv-cli": "^11.0.0",
+    "dotenv-cli": "^11.1.0",
     "eslint": "^9.39.4",
     "eslint-import-resolver-typescript": "^4.4.4",
     "eslint-plugin-import": "^2.32.0",
