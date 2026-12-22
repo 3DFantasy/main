@@ -71,6 +71,8 @@ export async function resqueTask({
         throw error
     } finally {
         await redisQueue.end()
+        // end() only closes a client that connected; one that never did would retry forever.
+        redisQueue.connection.redis?.disconnect()
     }
 }
 
