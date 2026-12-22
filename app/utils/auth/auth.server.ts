@@ -103,10 +103,6 @@ const signUpFormStrategy = new FormStrategy(async ({ form }) => {
         data: { email, password: passwordHash },
     })
 
-    if (!account) {
-        throw new AuthFormError('Something went wrong creating account')
-    }
-
     return {
         id: account.id,
         uuid: account.uuid,

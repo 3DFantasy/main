@@ -19,8 +19,14 @@ describe('unsubscribeLoader', () => {
             account: account.uuid,
             depthChart: chart.uuid,
         })
-        expect(result.account!.id).toBe(account.id)
-        expect(result.account).not.toHaveProperty('password')
+        expect(Object.keys(result.account!).sort()).toEqual(
+            [
+                'email',
+                'uuid',
+                ...Array.from({ length: 9 }, (_, i) => `team${i + 1}Notification`),
+            ].sort()
+        )
+        expect(result.account!.uuid).toBe(account.uuid)
         expect(result.teamTitles).toHaveLength(9)
         expect(result.message).toBeUndefined()
     })

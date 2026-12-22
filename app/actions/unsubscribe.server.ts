@@ -4,7 +4,7 @@ import { parseUnsubscribeAction } from '~/utils/parse/actions/unsubscribe.server
 
 import type { Prisma } from '~/lib/db.server'
 
-const notificationFields = {
+export const notificationFields = {
     team1Notification: true,
     team2Notification: true,
     team3Notification: true,

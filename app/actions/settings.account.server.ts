@@ -2,10 +2,7 @@ import { db } from '~/lib/db.server'
 import { requireAuth } from '~/utils/auth/auth.server'
 import { parseSettingsAccountAction } from '~/utils/parse/actions/settings.account.server'
 
-import type { Account } from '~/types'
-
 export type ActionData = {
-    account?: Account
     message?: string
     code?: number
 }
