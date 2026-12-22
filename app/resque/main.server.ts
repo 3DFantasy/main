@@ -21,10 +21,14 @@ export type ResqueTaskInput = {
 export const connectionDetails = {
     pkg: 'ioredis',
     host: process.env.REDIS_HOST,
-    password: process.env.REDIS_PASSWORD,
     port: Number(process.env.REDIS_PORT),
-    username: process.env.REDIS_USERNAME,
     database: 0,
+    // node-resque hands only `options` to ioredis: top-level password/username were never sent.
+    // Credentials in a redis:// REDIS_HOST still win over these.
+    options: {
+        password: process.env.REDIS_PASSWORD || undefined,
+        username: process.env.REDIS_USERNAME || undefined,
+    },
 }
 
 const fileName = 'resque/main.server.ts'
@@ -51,12 +55,16 @@ export async function resqueTask({
         throw new Error('Invalid job type')
     }
 
-    // Own copy (the Worker shares connectionDetails): fail an admin's request in seconds.
+    // Own copy (connectionDetails is shared), keeping its auth: fail an admin's request in seconds.
     const redisQueue = new Queue(
         {
             connection: {
                 ...connectionDetails,
-                options: { maxRetriesPerRequest: 2, connectTimeout: 2000 },
+                options: {
+                    ...connectionDetails.options,
+                    maxRetriesPerRequest: 2,
+                    connectTimeout: 2000,
+                },
             },
         },
         jobs
@@ -82,22 +90,5 @@ export async function resqueTask({
         await redisQueue.end()
         // end() only closes a client that connected; one that never did would retry forever.
         redisQueue.connection.redis?.disconnect()
-    }
-}
-
-// Helper function to check queue status
-export async function getQueueStatus(queueName: string) {
-    const redisQueue = new Queue({ connection: connectionDetails }, jobs)
-
-    try {
-        await redisQueue.connect()
-
-        const queueLength = await redisQueue.length(queueName)
-
-        logger.info(fileName, `Queue ${queueName} - Pending: ${queueLength}`)
-
-        return { pending: queueLength }
-    } finally {
-        await redisQueue.end()
     }
 }

@@ -1,5 +1,4 @@
-import Redis from 'ioredis'
-import { Worker } from 'node-resque'
+import { type Queue, Worker } from 'node-resque'
 import { jobs } from '~/resque/jobs.server'
 import { connectionDetails } from '~/resque/main.server'
 import { logger } from '~/utils/logger'
@@ -20,41 +19,43 @@ export const queueTitles = {
 
 const globalWorkerRegistry: Record<string, Worker> = {}
 const WORKER_TIMEOUT = 30000 // 30 seconds
+// node-resque refreshes each worker's ping key every WORKER_TIMEOUT; ten missed pings means it is dead.
+const STALE_WORKER_SECONDS = (10 * WORKER_TIMEOUT) / 1000
+const MAX_RETRY_DELAY = 60000
 const fileName = 'resque/worker.server.ts'
+let stopping = false
+// Per queue: a start attempt in flight, or a retry waiting. Guards against duplicate
+// workers, and lets shutdown stop them.
+const connectingWorkers: Record<string, Worker> = {}
+const retryTimers: Record<string, NodeJS.Timeout> = {}
 
-async function cleanupStaleWorkers(queueName: string) {
+// Removes registrations of workers on this queue (e.g. from crashed containers)
+// whose last ping is older than STALE_WORKER_SECONDS. Uses the worker's own connection.
+async function cleanupStaleWorkers(queue: Queue, queueName: string) {
     try {
-        const redis = new Redis(connectionDetails.host)
-
-        // Only clean up workers that have been inactive for more than WORKER_TIMEOUT
-        const cutoffTime = Date.now() - WORKER_TIMEOUT
-
-        // Get all workers and check their last activity
-        const workers = await redis.smembers('resque:workers')
+        const nowSeconds = Math.round(Date.now() / 1000)
+        const workers = await queue.workers()
         const staleWorkers = []
 
-        for (const workerName of workers) {
-            if (workerName.includes(`:${queueName}`)) {
-                const workerKey = `resque:worker:${workerName}`
-                const lastSeen = await redis.get(`${workerKey}:started`)
-
-                if (!lastSeen || parseInt(lastSeen) < cutoffTime) {
-                    staleWorkers.push(workerName)
-                    await redis.del(workerKey)
-                    await redis.del(`${workerKey}:started`)
-                }
+        for (const [workerName, queues] of Object.entries(workers)) {
+            if (queues !== queueName) continue
+            const ping = await queue.connection.redis.get(
+                queue.connection.key('worker', 'ping', workerName)
+            )
+            // No ping yet: the worker is registering right now. Ping time is in seconds.
+            if (!ping) continue
+            if (nowSeconds - JSON.parse(ping).time > STALE_WORKER_SECONDS) {
+                staleWorkers.push(workerName)
+                await queue.forceCleanWorker(workerName)
             }
         }
 
         if (staleWorkers.length > 0) {
-            await redis.srem('resque:workers', ...staleWorkers)
             logger.info(
                 fileName,
                 `Cleaned up ${staleWorkers.length} stale workers for ${queueName}`
             )
         }
-
-        await redis.quit()
     } catch (error) {
         logger.error(
             fileName,
@@ -63,7 +64,116 @@ async function cleanupStaleWorkers(queueName: string) {
     }
 }
 
+// Never rejects: on failure it closes the worker's Redis client and retries with backoff.
+async function startWorker(
+    jobType: string,
+    queueTitle: string,
+    attempt = 0
+): Promise<Worker | undefined> {
+    const worker = new Worker(
+        {
+            // A copy: node-resque writes its defaults into the objects it is given.
+            connection: {
+                ...connectionDetails,
+                options: { ...connectionDetails.options },
+            },
+            queues: [queueTitle],
+            timeout: WORKER_TIMEOUT,
+            looping: true,
+            name: `${process.env.NODE_ENV}-${jobType}-${
+                process.pid
+            }-${Date.now()}`,
+        },
+        jobs
+    )
+
+    // Enhanced error handling
+    worker.on('start', () => {
+        logger.info(fileName, `Worker started for ${queueTitle}`)
+    })
+
+    worker.on('end', async () => {
+        logger.info(fileName, `Worker ended for ${queueTitle}`)
+
+        // Clean up registry
+        if (globalWorkerRegistry[queueTitle] === worker) {
+            delete globalWorkerRegistry[queueTitle]
+        }
+    })
+
+    worker.on('success', (queue, job, result, duration) => {
+        logger.info(
+            fileName,
+            `Job success ${queue} ${job.class} >> completed (${duration}ms)`
+        )
+    })
+
+    worker.on('failure', (queue, job, failure, duration) => {
+        logger.error(
+            fileName,
+            `Job failure ${queue} ${job.class} >> ${failure} (${duration}ms)`
+        )
+    })
+
+    worker.on('error', (error, queue, job) => {
+        // Before start, ioredis emits one error per reconnect; the catch below logs one line per attempt.
+        if (!worker.started) return
+        logger.error(
+            fileName,
+            `Worker error ${queue} ${job?.class || 'unknown'} >> ${error}`
+        )
+    })
+
+    // Add polling event to track worker activity - CHANGED TO INFO
+    worker.on('poll', (queue) => {
+        logger.info(fileName, `Worker polling ${queue}`)
+    })
+
+    connectingWorkers[queueTitle] = worker
+    try {
+        await worker.connect()
+        // Clean up stale workers before starting new one
+        await cleanupStaleWorkers(worker.queueObject, queueTitle)
+        await worker.start()
+        // Shutdown began while this start was in flight: let the catch below undo it.
+        if (stopping) throw new Error('stopping')
+    } catch (error) {
+        await worker.end().catch(() => {})
+        // end() only closes a client that connected; one that never did would retry forever.
+        worker.queueObject.connection.redis?.disconnect()
+        delete connectingWorkers[queueTitle]
+        if (stopping) return undefined
+
+        const delay = Math.min(1000 * 2 ** attempt, MAX_RETRY_DELAY)
+        logger.error(
+            fileName,
+            `Failed to start worker for ${queueTitle} (attempt ${
+                attempt + 1
+            }), retrying in ${delay / 1000}s: ${error}`
+        )
+        retryTimers[queueTitle] = setTimeout(() => {
+            delete retryTimers[queueTitle]
+            void startWorker(jobType, queueTitle, attempt + 1)
+        }, delay)
+        return undefined
+    }
+
+    delete connectingWorkers[queueTitle]
+    globalWorkerRegistry[queueTitle] = worker
+    logger.info(fileName, `Worker successfully initialized for ${queueTitle}`)
+    return worker
+}
+
 export const initWorker = async ({ schedule, team }: InitWorkerProps) => {
+    // Set up graceful shutdown. Check for our own handler, not any handler:
+    // react-router-serve adds its own SIGTERM/SIGINT listener before this runs.
+    // Registered first, so a stop while Redis is unreachable still exits cleanly.
+    for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+        if (!process.listeners(signal).includes(shutdown)) {
+            process.on(signal, shutdown)
+        }
+    }
+
     const activeWorkers: Worker[] = []
 
     const queues: InitWorkerProps = { schedule, team }
@@ -85,138 +195,27 @@ export const initWorker = async ({ schedule, team }: InitWorkerProps) => {
                 continue
             }
 
-            // Clean up stale workers before starting new one
-            await cleanupStaleWorkers(queueTitle)
-
-            const worker = new Worker(
-                {
-                    connection: connectionDetails,
-                    queues: [queueTitle],
-                    timeout: WORKER_TIMEOUT,
-                    looping: true,
-                    name: `${process.env.NODE_ENV}-${jobType}-${
-                        process.pid
-                    }-${Date.now()}`,
-                },
-                jobs
-            )
-
-            // Enhanced error handling
-            worker.on('start', () => {
-                logger.info(fileName, `Worker started for ${queueTitle}`)
-            })
-
-            worker.on('end', async () => {
-                logger.info(fileName, `Worker ended for ${queueTitle}`)
-
-                // Clean up registry
-                if (globalWorkerRegistry[queueTitle] === worker) {
-                    delete globalWorkerRegistry[queueTitle]
-                }
-
-                const index = activeWorkers.indexOf(worker)
-                if (index !== -1) {
-                    activeWorkers.splice(index, 1)
-                }
-            })
-
-            worker.on('success', (queue, job, result, duration) => {
-                logger.info(
-                    fileName,
-                    `Job success ${queue} ${job.class} >> completed (${duration}ms)`
-                )
-            })
-
-            worker.on('failure', (queue, job, failure, duration) => {
-                logger.error(
-                    fileName,
-                    `Job failure ${queue} ${job.class} >> ${failure} (${duration}ms)`
-                )
-            })
-
-            worker.on('error', (error, queue, job) => {
-                logger.error(
-                    fileName,
-                    `Worker error ${queue} ${
-                        job?.class || 'unknown'
-                    } >> ${error}`
-                )
-            })
-
-            // Add polling event to track worker activity - CHANGED TO INFO
-            worker.on('poll', (queue) => {
-                logger.info(fileName, `Worker polling ${queue}`)
-            })
-
-            try {
-                await worker.connect()
-                await worker.start()
-
-                // ADD THESE DEBUG LINES:
-                const queues = worker.options.queues
-                logger.info(
-                    fileName,
-                    `Worker queues: ${JSON.stringify(queues)}`
-                )
-                logger.info(
-                    fileName,
-                    `Worker connection: ${JSON.stringify(
-                        worker.connection.options
-                    )}`
-                )
-
-                // Force check if worker is actually connected
-                const isConnected = worker.connection.connected
-                logger.info(fileName, `Worker Redis connected: ${isConnected}`)
-
-                activeWorkers.push(worker)
-                globalWorkerRegistry[queueTitle] = worker
-
-                logger.info(
-                    fileName,
-                    `Worker successfully initialized for ${queueTitle}`
-                )
-
-                // ADD THIS - force check queue length
-                setTimeout(async () => {
-                    try {
-                        const redis = new Redis(connectionDetails.host)
-                        const queueLength = await redis.llen(
-                            `resque:queue:${queueTitle}`
-                        )
-                        logger.info(
-                            fileName,
-                            `Queue ${queueTitle} has ${queueLength} jobs waiting`
-                        )
-                        await redis.quit()
-                    } catch (error) {
-                        logger.error(
-                            fileName,
-                            `Error checking queue length: ${error}`
-                        )
-                    }
-                }, 1000)
-            } catch (error) {
-                logger.error(
-                    fileName,
-                    `Failed to start worker for ${queueTitle}: ${error}`
-                )
+            if (connectingWorkers[queueTitle] || retryTimers[queueTitle]) {
+                logger.info(fileName, `Worker for ${queueTitle} is starting`)
+                continue
             }
-        }
-    }
 
-    // Set up graceful shutdown. Check for our own handler, not any handler:
-    // react-router-serve adds its own SIGTERM/SIGINT listener before this runs.
-    for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-        if (!process.listeners(signal).includes(shutdown)) {
-            process.on(signal, shutdown)
+            const worker = await startWorker(jobType, queueTitle)
+            if (worker) activeWorkers.push(worker)
         }
     }
 
     return activeWorkers
 }
 
-async function shutdown() {
+export async function shutdown() {
+    stopping = true
+    // Stop pending start-ups: cancel retries, and close clients still connecting
+    // (their connect() then fails and they do not retry).
+    Object.values(retryTimers).forEach(clearTimeout)
+    Object.values(connectingWorkers).forEach((worker) =>
+        worker.queueObject.connection.redis?.disconnect()
+    )
     logger.info(
         fileName,
         `Gracefully shutting down ${
