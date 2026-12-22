@@ -1,3 +1,4 @@
+import { expectTeamCheckboxesShowState } from '../helpers/checkbox'
 import { getTestDb } from '../helpers/db'
 import { createTestDepthChart } from '../helpers/factories'
 import { expect, test } from '../helpers/fixtures'
@@ -36,5 +37,18 @@ test.describe('unsubscribe', () => {
                 )
             })
             .toBe(true)
+    })
+
+    test('team checkboxes show a tick and a focus ring, and Space toggles them', async ({
+        page,
+        seedDb,
+    }) => {
+        const account = await getTestDb().account.findUniqueOrThrow({
+            where: { email: seedDb.email },
+        })
+        const chart = await createTestDepthChart({ teamId: 1 })
+
+        await page.goto(`/unsubscribe/${account.uuid}/${chart.uuid}`)
+        await expectTeamCheckboxesShowState(page)
     })
 })

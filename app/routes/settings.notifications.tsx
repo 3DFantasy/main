@@ -78,7 +78,12 @@ export default function SettingsNotifications() {
                 {teamTitles.map((team) => {
                     return (
                         <Checkbox key={team.value} value={team.value}>
-                            <Checkbox.Content>{team.title}</Checkbox.Content>
+                            <Checkbox.Content>
+                                <Checkbox.Control>
+                                    <Checkbox.Indicator />
+                                </Checkbox.Control>
+                                {team.title}
+                            </Checkbox.Content>
                         </Checkbox>
                     )
                 })}
