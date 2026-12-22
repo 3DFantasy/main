@@ -85,8 +85,21 @@ test.describe('signup', () => {
 })
 
 test.describe('logout', () => {
-    test('logs out and redirects away from /home', async ({ authenticatedPage }) => {
-        await authenticatedPage.goto('/auth/logout')
-        await expect(authenticatedPage).toHaveURL(/\/auth\/login|\/$/)
+    test('the sidebar button logs out with a POST', async ({ authenticatedPage: page }) => {
+        const logoutRequest = page.waitForRequest(
+            (r) => new URL(r.url()).pathname.startsWith('/auth/logout')
+        )
+        await page.getByRole('button', { name: 'Log out' }).first().click()
+        expect((await logoutRequest).method()).toBe('POST')
+        await expect(page).toHaveURL(/\/auth\/login/)
+
+        await page.goto('/settings/account')
+        await expect(page).toHaveURL(/\/auth\/login/)
+    })
+
+    test('visiting /auth/logout does not log out', async ({ authenticatedPage: page }) => {
+        await page.goto('/auth/logout')
+        await page.goto('/settings/account')
+        await expect(page).toHaveURL(/\/settings\/account/)
     })
 })

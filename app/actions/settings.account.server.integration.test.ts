@@ -2,6 +2,7 @@ import '../../tests/helpers/integrationSetup'
 import bcrypt from 'bcryptjs'
 import { describe, expect, it } from 'vitest'
 import { settingsAccountAction } from './settings.account.server'
+import { getCurrentAccount } from '../utils/auth/auth.server'
 import { createTestAccount } from '../../tests/helpers/factories'
 import { getTestDb } from '../../tests/helpers/db'
 import { authCookieFor } from '../../tests/helpers/session'
@@ -54,12 +55,35 @@ describe('settingsAccountAction', () => {
         const result = await settingsAccountAction(
             await makeRequest({ email: other.email, ...change(plaintextPassword) }, me)
         )
-        expect(result).toEqual({ code: 200 })
+        expect(result).toMatchObject({ data: { code: 200 } })
 
         const db = getTestDb()
         const meNow = await db.account.findUnique({ where: { id: me.id } })
         const otherNow = await db.account.findUnique({ where: { id: other.id } })
         expect(bcrypt.compareSync('newPassword456', meNow!.password)).toBe(true)
         expect(bcrypt.compareSync('shared-password', otherNow!.password)).toBe(true)
+    })
+
+    it('signs out the account\'s other sessions and keeps this one signed in', async () => {
+        const { account, plaintextPassword } = await createTestAccount()
+        const otherDevice = await authCookieFor(account)
+        const asRequest = (cookie: string) =>
+            new Request('http://localhost/home', { headers: { Cookie: cookie } })
+        expect(await getCurrentAccount(asRequest(otherDevice))).not.toBeNull()
+
+        const result = await settingsAccountAction(
+            await makeRequest(change(plaintextPassword), account)
+        )
+        const setCookie = (result as { init: ResponseInit }).init.headers as Record<
+            string,
+            string
+        >
+        const thisDevice = setCookie['Set-Cookie'].split(';')[0]
+
+        expect(await getCurrentAccount(asRequest(otherDevice))).toBeNull()
+        expect(await getCurrentAccount(asRequest(thisDevice))).toMatchObject({
+            id: account.id,
+            sessionVersion: 1,
+        })
     })
 })

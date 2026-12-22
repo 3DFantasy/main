@@ -134,6 +134,7 @@ function UserSection({
                 onClick={logout}
                 className="text-foreground/40 hover:text-danger transition-colors"
                 title="Log out"
+                aria-label="Log out"
             >
                 <i className="ri-logout-box-r-line ri-lg"></i>
             </button>

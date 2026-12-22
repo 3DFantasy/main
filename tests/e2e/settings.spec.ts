@@ -35,8 +35,8 @@ test.describe('settings — change password', () => {
         await expect(authenticatedPage.getByText(/account updated/i)).toBeVisible()
 
         // Log out and confirm the new password works.
-        await authenticatedPage.goto('/auth/logout')
-        await authenticatedPage.goto('/auth/login')
+        await authenticatedPage.getByRole('button', { name: 'Log out' }).first().click()
+        await expect(authenticatedPage).toHaveURL(/\/auth\/login/)
         await authenticatedPage.getByLabel('Email').fill(seedDb.email)
         await authenticatedPage.getByLabel('Password').fill(newPassword)
         await authenticatedPage.getByRole('button', { name: /sign in/i }).click()

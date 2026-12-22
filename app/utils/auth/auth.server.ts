@@ -4,6 +4,7 @@ import { Authenticator } from 'remix-auth'
 import { FormStrategy } from 'remix-auth/form'
 
 import { db } from '~/lib/db.server'
+import { clearRateLimit, clientIp, isRateLimited } from '~/utils/auth/rateLimit.server'
 import { sessionStorage } from '~/utils/auth/sessionStorage.server'
 import { logger } from '~/utils/logger'
 import { parseEmail } from '../parse'
@@ -13,6 +14,8 @@ export type AuthAccount = {
     uuid: string
     email: string
     role: 'ADMIN' | 'USER'
+    // Account.sessionVersion when this session was issued; absent in cookies from before it existed.
+    sessionVersion?: number
 }
 
 // Thrown by the verify callbacks below: its message is safe to show the user.
@@ -25,7 +28,24 @@ if (!sessionSecret) {
     throw new Error('SESSION_SECRET must be set')
 }
 
-const loginFormStrategy = new FormStrategy<AuthAccount>(async ({ form }) => {
+const TOO_MANY_ATTEMPTS = 'Too many attempts, please try again in 15 minutes'
+
+// Counts an attempt and throws once this IP has made too many on this email.
+// Returns the key so a successful login can clear it.
+function checkRateLimit(action: string, request: Request, email: string) {
+    const key = `${action}:${clientIp(request)}:${email.trim().toLowerCase()}`
+    if (isRateLimited(key)) {
+        logger.warn('auth.server.ts', `${action} rate limited: ${key}`)
+        throw new AuthFormError(TOO_MANY_ATTEMPTS)
+    }
+    return key
+}
+
+// Compared against when the email is unknown, so that case costs the same bcrypt
+// time as a wrong password and the response time doesn't reveal which emails exist.
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10)
+
+const loginFormStrategy = new FormStrategy<AuthAccount>(async ({ form, request }) => {
     const email = form.get('email') as string
     const password = form.get('password') as string
     // form.get() is null or a File when a field is missing, despite the casts.
@@ -37,32 +57,32 @@ const loginFormStrategy = new FormStrategy<AuthAccount>(async ({ form }) => {
     ) {
         throw new AuthFormError('Incorrect credentials, please try again')
     }
+    const rateLimitKey = checkRateLimit('login', request, email)
 
     const account = await db.account.findUnique({
         where: { email: email },
         omit: { password: false },
     })
-    if (!account) {
-        // credentials not found
-        throw new AuthFormError('Incorrect credentials, please try again')
-    }
-
     const passwordsMatch = await bcryptjs.compare(
         password,
-        account.password as string
+        account?.password ?? DUMMY_HASH
     )
-    if (!passwordsMatch) {
+    // One message for unknown email and wrong password: don't reveal which accounts exist.
+    if (!account || !passwordsMatch) {
         throw new AuthFormError('Incorrect credentials, please try again')
     }
+    // Only failed logins count towards the limit.
+    clearRateLimit(rateLimitKey)
     return {
         id: account.id,
         uuid: account.uuid,
         email: account.email,
         role: account.role,
+        sessionVersion: account.sessionVersion,
     } as AuthAccount
 })
 
-const signUpFormStrategy = new FormStrategy<AuthAccount>(async ({ form }) => {
+const signUpFormStrategy = new FormStrategy<AuthAccount>(async ({ form, request }) => {
     const email = form.get('email') as string
     const password = form.get('password') as string
     // form.get() is null or a File when a field is missing, despite the casts.
@@ -72,6 +92,7 @@ const signUpFormStrategy = new FormStrategy<AuthAccount>(async ({ form }) => {
     if (typeof password !== 'string') {
         throw new AuthFormError('Password must be 8 characters in length')
     }
+    checkRateLimit('signup', request, email)
 
     const existingAccount = await db.account.findUnique({
         where: { email: email },
@@ -102,6 +123,7 @@ const signUpFormStrategy = new FormStrategy<AuthAccount>(async ({ form }) => {
         uuid: account.uuid,
         email: account.email,
         role: account.role,
+        sessionVersion: account.sessionVersion,
     } as AuthAccount
 })
 
@@ -124,7 +146,19 @@ export async function getCurrentAccount(
     const session = await sessionStorage.getSession(
         request.headers.get('cookie')
     )
-    return (session.get(SESSION_USER_KEY) as AuthAccount | undefined) ?? null
+    const user = session.get(SESSION_USER_KEY) as AuthAccount | undefined
+    if (!user) return null
+    // The cookie lasts 30 days, so check it against the account on every request:
+    // a password change (sessionVersion bump), a role change or a deleted account
+    // takes effect at once.
+    const current = await db.account.findUnique({
+        where: { id: user.id },
+        select: { role: true, sessionVersion: true },
+    })
+    if (!current || current.sessionVersion !== (user.sessionVersion ?? 0)) {
+        return null
+    }
+    return { ...user, role: current.role as AuthAccount['role'] }
 }
 
 export async function requireAuth(request: Request): Promise<AuthAccount> {
@@ -133,15 +167,11 @@ export async function requireAuth(request: Request): Promise<AuthAccount> {
     return account
 }
 
-// Like requireAuth, but also 403s unless the account is ADMIN. The role is
-// re-read from the DB so a demoted admin's 30-day session cookie stops working.
+// Like requireAuth, but also 403s unless the account is ADMIN. getCurrentAccount
+// reads the role from the DB, so a demoted admin's 30-day session cookie stops working.
 export async function requireAdmin(request: Request): Promise<AuthAccount> {
     const account = await requireAuth(request)
-    const current = await db.account.findUnique({
-        where: { id: account.id },
-        select: { role: true },
-    })
-    if (current?.role !== 'ADMIN') {
+    if (account.role !== 'ADMIN') {
         logger.warn('auth.server.ts', `non-admin account ${account.id} denied`)
         throw new Response('Forbidden', { status: 403 })
     }

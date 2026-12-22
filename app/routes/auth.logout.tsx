@@ -1,5 +1,5 @@
 import { redirect } from 'react-router'
-import { sessionStorage } from '~/utils/auth/sessionStorage.server'
+import { destroyUserSession } from '~/utils/auth/auth.server'
 
 import type { Route } from './+types/auth.logout'
 
@@ -13,15 +13,15 @@ export const meta: Route.MetaFunction = () => {
     ]
 }
 
-export async function loader({ request }: Route.LoaderArgs) {
-    const session = await sessionStorage.getSession(
-        request.headers.get('Cookie')
-    )
+// Logout is POST-only. A GET must not sign anyone out: a link, an <img> on
+// another site or a link prefetch would otherwise do it without the user asking.
+export async function loader() {
+    return redirect('/')
+}
 
+export async function action({ request }: Route.ActionArgs) {
     return redirect('/auth/login', {
-        headers: {
-            'Set-Cookie': await sessionStorage.destroySession(session),
-        },
+        headers: { 'Set-Cookie': await destroyUserSession(request) },
     })
 }
 

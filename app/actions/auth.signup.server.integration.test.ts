@@ -104,4 +104,28 @@ describe('authSignupAction', () => {
         expect(response).toBeDefined()
         expect(response!.headers.get('location')).toBe('/home?nextUrl=/settings')
     })
+
+    it('blocks an IP+email after 10 attempts', async () => {
+        const body = { email: 'not-an-email', password: 'password123' }
+        const ip = { 'X-Forwarded-For': '203.0.113.8' }
+        const req = () => {
+            const fd = new FormData()
+            for (const [k, v] of Object.entries(body)) fd.set(k, v)
+            return new Request('http://localhost/auth/signup', {
+                method: 'POST',
+                body: fd,
+                headers: ip,
+            })
+        }
+        for (let i = 0; i < 10; i++) {
+            expect(await authSignupAction(req())).toEqual({
+                message: 'Not a valid email, try a different one',
+                code: 402,
+            })
+        }
+        expect(await authSignupAction(req())).toEqual({
+            message: 'Too many attempts, please try again in 15 minutes',
+            code: 402,
+        })
+    })
 })

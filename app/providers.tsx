@@ -1,7 +1,7 @@
 import { RouterProvider, toast, ToastProvider } from '@heroui/react'
 import { ThemeProvider as NextThemesProvider } from 'next-themes'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSubmit } from 'react-router'
 
 import type { ReactNode } from 'react'
 import type { RootContextAccount } from './root'
@@ -22,6 +22,7 @@ export function Providers({
     initialAccount: RootContextAccount | null
 }) {
     const navigate = useNavigate()
+    const submit = useSubmit()
     const loggedIn = useRef(false)
     const [account, setAccount] = useState<RootContextAccount | null>(
         initialAccount
@@ -34,7 +35,7 @@ export function Providers({
             })
             setAccount(null)
             loggedIn.current = false
-            navigate('/auth/logout')
+            submit(null, { method: 'post', action: '/auth/logout' })
         }
     }
 

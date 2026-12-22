@@ -11,6 +11,7 @@ export async function authCookieFor(account: Account): Promise<string> {
         uuid: account.uuid,
         email: account.email,
         role: account.role,
+        sessionVersion: account.sessionVersion,
     })
     return await sessionStorage.commitSession(session)
 }
