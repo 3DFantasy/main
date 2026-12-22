@@ -5,6 +5,7 @@ import { FormStrategy } from 'remix-auth-form'
 
 import { db } from '~/lib/db.server'
 import { sessionStorage } from '~/utils/auth/sessionStorage.server'
+import { logger } from '~/utils/logger'
 import { parseEmail } from '../parse'
 
 export type AuthAccount = {
@@ -13,6 +14,10 @@ export type AuthAccount = {
     email: string
     role: 'ADMIN' | 'USER'
 }
+
+// Thrown by the verify callbacks below: its message is safe to show the user.
+// Anything else thrown during authenticate() is internal and must not be shown.
+export class AuthFormError extends Error {}
 
 const sessionSecret = process.env.SESSION_SECRET
 
@@ -27,13 +32,22 @@ const authenticator = new Authenticator<AuthAccount>()
 const loginFormStrategy = new FormStrategy(async ({ form }) => {
     const email = form.get('email') as string
     const password = form.get('password') as string
+    // form.get() is null or a File when a field is missing, despite the casts.
+    if (
+        typeof email !== 'string' ||
+        !email ||
+        typeof password !== 'string' ||
+        !password
+    ) {
+        throw new AuthFormError('Incorrect credentials, please try again')
+    }
 
     const account = await db.account.findUnique({
         where: { email: email },
     })
     if (!account) {
         // credentials not found
-        throw new Error('Incorrect credentials, please try again')
+        throw new AuthFormError('Incorrect credentials, please try again')
     }
 
     const passwordsMatch = await bcryptjs.compare(
@@ -41,7 +55,7 @@ const loginFormStrategy = new FormStrategy(async ({ form }) => {
         account.password as string
     )
     if (!passwordsMatch) {
-        throw new Error('Incorrect credentials, please try again')
+        throw new AuthFormError('Incorrect credentials, please try again')
     }
     return {
         id: account.id,
@@ -56,6 +70,13 @@ authenticator.use(loginFormStrategy, 'login')
 const signUpFormStrategy = new FormStrategy(async ({ form }) => {
     const email = form.get('email') as string
     const password = form.get('password') as string
+    // form.get() is null or a File when a field is missing, despite the casts.
+    if (typeof email !== 'string' || !email) {
+        throw new AuthFormError('Not a valid email, try a different one')
+    }
+    if (typeof password !== 'string') {
+        throw new AuthFormError('Password must be 8 characters in length')
+    }
 
     const existingAccount = await db.account.findUnique({
         where: { email: email },
@@ -63,16 +84,16 @@ const signUpFormStrategy = new FormStrategy(async ({ form }) => {
     })
 
     if (existingAccount) {
-        throw new Error('Account with that email already exists, login instead?')
+        throw new AuthFormError('Account with that email already exists, login instead?')
     }
 
     const isEmail = parseEmail(email)
     if (isEmail.isErr) {
-        throw new Error('Not a valid email, try a different one')
+        throw new AuthFormError('Not a valid email, try a different one')
     }
 
     if (password.length <= 7) {
-        throw new Error('Password must be 8 characters in length')
+        throw new AuthFormError('Password must be 8 characters in length')
     }
 
     const salt = bcrypt.genSaltSync(10)
@@ -82,7 +103,7 @@ const signUpFormStrategy = new FormStrategy(async ({ form }) => {
     })
 
     if (!account) {
-        throw new Error('Something went wrong creating account')
+        throw new AuthFormError('Something went wrong creating account')
     }
 
     return {
@@ -114,6 +135,21 @@ export async function getCurrentAccount(
 export async function requireAuth(request: Request): Promise<AuthAccount> {
     const account = await getCurrentAccount(request)
     if (!account) throw redirect('/auth/login')
+    return account
+}
+
+// Like requireAuth, but also 403s unless the account is ADMIN. The role is
+// re-read from the DB so a demoted admin's 30-day session cookie stops working.
+export async function requireAdmin(request: Request): Promise<AuthAccount> {
+    const account = await requireAuth(request)
+    const current = await db.account.findUnique({
+        where: { id: account.id },
+        select: { role: true },
+    })
+    if (current?.role !== 'ADMIN') {
+        logger.warn('auth.server.ts', `non-admin account ${account.id} denied`)
+        throw new Response('Forbidden', { status: 403 })
+    }
     return account
 }
 

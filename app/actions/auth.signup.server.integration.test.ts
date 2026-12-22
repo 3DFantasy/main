@@ -57,6 +57,38 @@ describe('authSignupAction', () => {
         })
     })
 
+    it.each([
+        ['no fields', {}, /not a valid email/i],
+        ['email only', { email: 'only@test.local' }, /8 characters/i],
+        ['password only', { password: 'password123' }, /not a valid email/i],
+        ['empty email', { email: '', password: 'password123' }, /not a valid email/i],
+    ])(
+        'returns a user-facing 402 and creates nothing when fields are missing (%s)',
+        async (_, body, message) => {
+            const result = await authSignupAction(makeRequest(body))
+            expect(result).toEqual({
+                message: expect.stringMatching(message),
+                code: 402,
+            })
+            expect(await getTestDb().account.count()).toBe(0)
+        }
+    )
+
+    it('returns a generic message, not internal error text, for a non-form body', async () => {
+        const result = await authSignupAction(
+            new Request('http://localhost/auth/signup', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: '{"email":"json@test.local","password":"password123"}',
+            })
+        )
+        expect(result).toEqual({
+            message: 'Something went wrong, please try again',
+            code: 500,
+        })
+        expect(await getTestDb().account.count()).toBe(0)
+    })
+
     it('preserves nextUrl in the success redirect', async () => {
         let response: Response | undefined
         try {
