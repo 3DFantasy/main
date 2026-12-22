@@ -1,10 +1,10 @@
 import '../../tests/helpers/integrationSetup'
-import { ok } from 'true-myth/result'
+import { err, ok } from 'true-myth/result'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiCreateAccountAction } from './api.createAccount.server'
 import {
     createTestAccount,
-    createTestDepthChartList,
+    createTestDepthChart,
 } from '../../tests/helpers/factories'
 import { getTestDb } from '../../tests/helpers/db'
 import { authCookieFor } from '../../tests/helpers/session'
@@ -78,22 +78,7 @@ describe('apiCreateAccountAction', () => {
 
     it('creates the account for an admin', async () => {
         const { account: admin } = await createTestAccount({ role: 'ADMIN' })
-        // The action links the welcome email to depth chart id 1.
-        const list = await createTestDepthChartList()
-        await getTestDb().depthChart.upsert({
-            where: { id: 1 },
-            update: {},
-            create: {
-                id: 1,
-                teamId: list.teamId,
-                depthChartListId: list.id,
-                title: 'Week 1',
-                value: 'https://example.com/w1',
-                year: 2026,
-                season: 'regular',
-                week: 1,
-            },
-        })
+        await createTestDepthChart()
 
         const result = await apiCreateAccountAction(
             await makeRequest('new@test.local', admin)
@@ -108,5 +93,63 @@ describe('apiCreateAccountAction', () => {
             })
         ).not.toBeNull()
         expect(sendMail).toHaveBeenCalledTimes(1)
+    })
+
+    const sentHtml = () =>
+        sendMail.mock.calls[0][0].message.body.content as string
+
+    it('links the email to the first depth chart when id 1 is gone', async () => {
+        const { account: admin } = await createTestAccount({ role: 'ADMIN' })
+        // Two charts, so one survives deleting id 1 even on a fresh DB.
+        await createTestDepthChart()
+        await createTestDepthChart()
+        await getTestDb().depthChart.deleteMany({ where: { id: 1 } })
+        const chart = await getTestDb().depthChart.findFirstOrThrow({
+            orderBy: { id: 'asc' },
+        })
+
+        const result = await apiCreateAccountAction(
+            await makeRequest('new@test.local', admin)
+        )
+        expect(result).toMatchObject({ code: 200, api: 'createAccount' })
+        const created = await getTestDb().account.findUniqueOrThrow({
+            where: { email: 'new@test.local' },
+        })
+        expect(sentHtml()).toContain(
+            `/unsubscribe/${created.uuid}/${chart.uuid}`
+        )
+    })
+
+    it('creates the account with a settings link when no depth chart exists', async () => {
+        const { account: admin } = await createTestAccount({ role: 'ADMIN' })
+
+        const result = await apiCreateAccountAction(
+            await makeRequest('new@test.local', admin)
+        )
+        expect(result).toMatchObject({ code: 200, api: 'createAccount' })
+        expect(sentHtml()).toContain(
+            'https://3dfantasy.ca/settings/notifications'
+        )
+        expect(sentHtml()).not.toContain('/unsubscribe/')
+    })
+
+    it('removes the account and returns an error when the email fails', async () => {
+        const { account: admin } = await createTestAccount({ role: 'ADMIN' })
+        await createTestDepthChart()
+        sendMail.mockResolvedValue(err({ message: 'graph down', code: 500 }))
+
+        const result = await apiCreateAccountAction(
+            await makeRequest('new@test.local', admin)
+        )
+        expect(result).toMatchObject({ code: 500, api: 'createAccount' })
+        expect((result as { message: string }).message).toMatch(
+            /not created.*graph down/i
+        )
+        expect(result).not.toHaveProperty('plainText')
+        expect(
+            await getTestDb().account.findUnique({
+                where: { email: 'new@test.local' },
+            })
+        ).toBeNull()
     })
 })

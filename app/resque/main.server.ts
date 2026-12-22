@@ -51,7 +51,16 @@ export async function resqueTask({
         throw new Error('Invalid job type')
     }
 
-    const redisQueue = new Queue({ connection: connectionDetails }, jobs)
+    // Own copy (the Worker shares connectionDetails): fail an admin's request in seconds.
+    const redisQueue = new Queue(
+        {
+            connection: {
+                ...connectionDetails,
+                options: { maxRetriesPerRequest: 2, connectTimeout: 2000 },
+            },
+        },
+        jobs
+    )
 
     // Add queue event listeners for debugging
     redisQueue.on('error', function (error) {
@@ -71,6 +80,8 @@ export async function resqueTask({
         throw error
     } finally {
         await redisQueue.end()
+        // end() only closes a client that connected; one that never did would retry forever.
+        redisQueue.connection.redis?.disconnect()
     }
 }
 
