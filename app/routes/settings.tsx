@@ -42,10 +42,12 @@ export default function Settings() {
                     onSelectionChange={(key) => navigate(`/settings/${key}`)}
                     aria-label="Settings tabs"
                 >
-                    <Tabs.List>
-                        <Tabs.Tab id="account">Account</Tabs.Tab>
-                        <Tabs.Tab id="notifications">Notifications</Tabs.Tab>
-                    </Tabs.List>
+                    <Tabs.ListContainer>
+                        <Tabs.List>
+                            <Tabs.Tab id="account">Account</Tabs.Tab>
+                            <Tabs.Tab id="notifications">Notifications</Tabs.Tab>
+                        </Tabs.List>
+                    </Tabs.ListContainer>
                 </Tabs>
                 <div className="mt-4">
                     <Outlet context={settingsContext} />

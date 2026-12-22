@@ -1,6 +1,6 @@
 import { Button, toast } from '@heroui/react'
 import { useFetcher, useOutletContext } from 'react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Input } from '~/components/ui/Input'
 import { settingsAccountAction } from '~/actions/settings.account.server'
 import { settingsAccountLoader } from '~/loader/settings.account.server'
@@ -57,10 +57,6 @@ export default function SettingsAccount() {
     if (fetcher.data !== reactedFetcherData) {
         setReactedFetcherData(fetcher.data)
         if (fetcher.data?.message) {
-            toast('Error', {
-                description: `${fetcher.data.message}`,
-                variant: 'danger',
-            })
             if (fetcher.data.message.includes('Current password')) {
                 setError((e) => ({ ...e, currentPassword: true }))
             } else {
@@ -72,13 +68,22 @@ export default function SettingsAccount() {
                 }))
             }
         }
+    }
+    // toast() is a side effect: called during render it fires once per render attempt.
+    useEffect(() => {
+        if (fetcher.data?.message) {
+            toast('Error', {
+                description: `${fetcher.data.message}`,
+                variant: 'danger',
+            })
+        }
         if (fetcher.data?.code === 200) {
             toast('Account updated', {
                 description: `Account details successfully updated`,
                 variant: 'default',
             })
         }
-    }
+    }, [fetcher.data])
 
     const handleInputChange = (
         e: React.ChangeEvent<HTMLInputElement>,

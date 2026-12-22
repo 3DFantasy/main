@@ -8,7 +8,7 @@ import {
     toast,
 } from '@heroui/react'
 import { useFetcher, useLoaderData, useNavigation } from 'react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Input } from '~/components/ui/Input'
 import { adminLoader } from '~/loader/admin.server'
 
@@ -59,21 +59,11 @@ export default function Admin() {
         const data = fetcher.data
         if (data) {
             if (data.message) {
-                toast(`${data.code} Error`, {
-                    description: data.message,
-                    variant: 'danger',
-                })
                 setFormData((f) => ({
                     ...f,
                     password: '',
                     error: { ...f.error, email: data.message ?? null },
                 }))
-            } else if (data.api === 'teamCheck') {
-                if (data.count > 0) {
-                    toast(`TeamCheck jobs successfully queued`, {
-                        description: `${data.count} jobs queued`,
-                    })
-                }
             } else if (data.api === 'createAccount') {
                 if (data.plainText) {
                     const plainText = data.plainText
@@ -82,6 +72,20 @@ export default function Admin() {
             }
         }
     }
+    // toast() is a side effect: called during render it fires once per render attempt.
+    useEffect(() => {
+        const data = fetcher.data
+        if (data?.message) {
+            toast(`${data.code} Error`, {
+                description: data.message,
+                variant: 'danger',
+            })
+        } else if (data?.api === 'teamCheck' && data.count > 0) {
+            toast(`TeamCheck jobs successfully queued`, {
+                description: `${data.count} jobs queued`,
+            })
+        }
+    }, [fetcher.data])
 
     const handleInputChange = (
         e: React.ChangeEvent<HTMLInputElement>,
@@ -116,7 +120,7 @@ export default function Admin() {
                         {teamTitles.map((team, i) => {
                             return (
                                 <Checkbox key={i} value={team.value}>
-                                    {team.title}
+                                    <Checkbox.Content>{team.title}</Checkbox.Content>
                                 </Checkbox>
                             )
                         })}
