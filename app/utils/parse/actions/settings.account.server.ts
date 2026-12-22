@@ -14,13 +14,12 @@ export type ParseApiTeamCheckActionOutput = {
 
 export const parseSettingsAccountAction = async ({
     formData,
+    email,
 }: {
     formData: FormData
+    // The signed-in account's email, from the session; never from the form.
+    email: string
 }): Promise<Result<ParseApiTeamCheckActionOutput, Error>> => {
-    const email = parseFormData(
-        formData.get('email'),
-        'parseSettingsAccountAction-email'
-    )
     const currentPassword = parseFormData(
         formData.get('currentPassword'),
         'parseSettingsAccountAction-currentPassword'
@@ -35,7 +34,6 @@ export const parseSettingsAccountAction = async ({
     )
 
     if (
-        email.isErr ||
         currentPassword.isErr ||
         newPassword.isErr ||
         newPasswordConfirm.isErr
@@ -66,7 +64,8 @@ export const parseSettingsAccountAction = async ({
     }
 
     const account = await db.account.findUnique({
-        where: { email: email.value },
+        where: { email },
+        omit: { password: false },
     })
 
     if (!account) {
@@ -91,7 +90,7 @@ export const parseSettingsAccountAction = async ({
     const newPasswordHash = bcrypt.hashSync(newPassword.value, salt)
 
     return ok({
-        email: email.value,
+        email,
         currentPassword: currentPassword.value,
         newPassword: newPassword.value,
         newPasswordHash,

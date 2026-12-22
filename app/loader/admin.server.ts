@@ -1,5 +1,5 @@
 import { redirect } from 'react-router'
-import { requireAuth } from '~/utils/auth/auth.server'
+import { requireAdmin } from '~/utils/auth/auth.server'
 import { getTeamTitles } from '~/utils/index.server'
 
 import type { TeamTitleObj } from '~/utils/getTeamTitles.server'
@@ -9,10 +9,12 @@ export type LoaderData = {
 }
 
 export const adminLoader = async (request: Request) => {
-    const account = await requireAuth(request)
-
-    if (account.role !== 'ADMIN') {
-        return redirect('/home')
+    try {
+        await requireAdmin(request)
+    } catch (e) {
+        // Non-admins go home rather than to a 403 page.
+        if (e instanceof Response && e.status === 403) throw redirect('/home')
+        throw e
     }
 
     const teamTitles = getTeamTitles()

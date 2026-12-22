@@ -99,6 +99,9 @@ describe('apiCreateAccountAction', () => {
             await makeRequest('new@test.local', admin)
         )
         expect(result).toMatchObject({ code: 200, api: 'createAccount' })
+        expect((result as { account: object }).account).not.toHaveProperty(
+            'password'
+        )
         expect(
             await getTestDb().account.findUnique({
                 where: { email: 'new@test.local' },

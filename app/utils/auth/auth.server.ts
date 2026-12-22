@@ -44,6 +44,7 @@ const loginFormStrategy = new FormStrategy(async ({ form }) => {
 
     const account = await db.account.findUnique({
         where: { email: email },
+        omit: { password: false },
     })
     if (!account) {
         // credentials not found

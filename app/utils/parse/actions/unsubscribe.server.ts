@@ -1,10 +1,9 @@
 import Result, { err, ok } from 'true-myth/result'
-import { parseFormData, parseFormDataBool } from '../formData.server'
+import { parseFormDataBool } from '../formData.server'
 
 import type { Error } from '~/types'
 
 export type ParseUnsubscribeOutput = {
-    accountId: number
     team1: boolean
     team2: boolean
     team3: boolean
@@ -21,10 +20,6 @@ export const parseUnsubscribeAction = ({
 }: {
     formData: FormData
 }): Result<ParseUnsubscribeOutput, Error> => {
-    const accountId = parseFormData(
-        formData.get('accountId'),
-        'parseUnsubscribeAction-accountId'
-    )
     const team1 = parseFormDataBool(
         formData.get('team1'),
         'parseUnsubscribeAction-team1'
@@ -63,7 +58,6 @@ export const parseUnsubscribeAction = ({
     )
 
     if (
-        accountId.isErr ||
         team1.isErr ||
         team2.isErr ||
         team3.isErr ||
@@ -80,15 +74,7 @@ export const parseUnsubscribeAction = ({
         })
     }
 
-    if (!accountId.value) {
-        return err({
-            message: `No accountID included in formData`,
-            code: 400,
-        })
-    }
-
     return ok({
-        accountId: Number(accountId.value),
         team1: team1.value,
         team2: team2.value,
         team3: team3.value,

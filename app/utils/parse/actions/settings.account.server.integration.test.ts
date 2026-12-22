@@ -16,8 +16,8 @@ describe('parseSettingsAccountAction', () => {
             email: 'pw-change@test.local',
         })
         const result = await parseSettingsAccountAction({
+            email: account.email,
             formData: fd({
-                email: account.email,
                 currentPassword: plaintextPassword,
                 newPassword: 'newPassword456',
                 newPasswordConfirm: 'newPassword456',
@@ -35,8 +35,8 @@ describe('parseSettingsAccountAction', () => {
             password: 'realPassword',
         })
         const result = await parseSettingsAccountAction({
+            email: account.email,
             formData: fd({
-                email: account.email,
                 currentPassword: 'wrongPassword',
                 newPassword: 'newPassword456',
                 newPasswordConfirm: 'newPassword456',
@@ -51,8 +51,8 @@ describe('parseSettingsAccountAction', () => {
 
     it('rejects when the email does not match an account', async () => {
         const result = await parseSettingsAccountAction({
+            email: 'nobody@test.local',
             formData: fd({
-                email: 'nobody@test.local',
                 currentPassword: 'whatever',
                 newPassword: 'newPassword456',
                 newPasswordConfirm: 'newPassword456',
@@ -65,8 +65,8 @@ describe('parseSettingsAccountAction', () => {
     it('rejects when newPassword does not match newPasswordConfirm', async () => {
         const { account, plaintextPassword } = await createTestAccount()
         const result = await parseSettingsAccountAction({
+            email: account.email,
             formData: fd({
-                email: account.email,
                 currentPassword: plaintextPassword,
                 newPassword: 'aaaaaaaa',
                 newPasswordConfirm: 'bbbbbbbb',
@@ -79,8 +79,8 @@ describe('parseSettingsAccountAction', () => {
     it('rejects when any password field is empty', async () => {
         const { account, plaintextPassword } = await createTestAccount()
         const result = await parseSettingsAccountAction({
+            email: account.email,
             formData: fd({
-                email: account.email,
                 currentPassword: plaintextPassword,
                 newPassword: '',
                 newPasswordConfirm: '',

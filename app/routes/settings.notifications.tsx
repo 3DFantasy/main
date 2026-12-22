@@ -118,7 +118,7 @@ export default function SettingsNotifications() {
                                     acc[teamValue] = true
                                     return acc
                                 },
-                                { accountId: account.id }
+                                {}
                             ),
                             {
                                 method: 'POST',

@@ -20,6 +20,7 @@ describe('unsubscribeLoader', () => {
             depthChart: chart.uuid,
         })
         expect(result.account!.id).toBe(account.id)
+        expect(result.account).not.toHaveProperty('password')
         expect(result.teamTitles).toHaveLength(9)
         expect(result.message).toBeUndefined()
     })

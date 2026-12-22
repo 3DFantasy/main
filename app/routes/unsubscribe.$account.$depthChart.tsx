@@ -101,7 +101,7 @@ export default function Unsubscribe() {
                         onPress={() => {
                             fetcher.submit(
                                 {
-                                    accountId: account.id,
+                                    accountUuid: account.uuid,
                                     team1: false,
                                     team2: false,
                                     team3: false,
@@ -183,7 +183,7 @@ export default function Unsubscribe() {
                                             acc[teamValue] = true
                                             return acc
                                         },
-                                        { accountId: account.id }
+                                        { accountUuid: account.uuid }
                                     ),
                                     {
                                         method: 'POST',
