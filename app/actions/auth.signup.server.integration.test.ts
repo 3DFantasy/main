@@ -10,6 +10,8 @@ function makeRequest(body: Record<string, string>, search = ''): Request {
     return new Request(`http://localhost/auth/signup${search}`, {
         method: 'POST',
         body: fd,
+        // Signup is limited per IP: a fresh one per request keeps tests from tripping it.
+        headers: { 'Fly-Client-IP': `test-${Math.random()}` },
     })
 }
 

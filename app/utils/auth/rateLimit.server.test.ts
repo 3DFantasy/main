@@ -27,6 +27,18 @@ describe('countAttempt', () => {
         expect(countAttempt(`cap-${RATE_LIMIT_MAX_KEYS - 1}`, now)).toBe(2)
         expect(countAttempt('cap-new', now)).toBe(2)
     })
+
+    it('moves a key that starts a fresh window to the end, so it outlives older keys', () => {
+        const t = 3e12
+        countAttempt('renewed', t)
+        // Leave one free slot, so renewing below doesn't trigger the expiry sweep.
+        for (let i = 0; i < RATE_LIMIT_MAX_KEYS - 2; i++) countAttempt(`fill-${i}`, t + 1)
+        const later = t + RATE_LIMIT_WINDOW_MS
+        expect(countAttempt('renewed', later)).toBe(1)
+        countAttempt('g', later)
+        countAttempt('h', later) // full: evicts the oldest, fill-0
+        expect(countAttempt('renewed', later)).toBe(2)
+    })
 })
 
 describe('clientIp', () => {
@@ -37,6 +49,8 @@ describe('clientIp', () => {
         expect(
             clientIp(req({ 'Fly-Client-IP': '9.9.9.9', 'X-Forwarded-For': '1.1.1.1' }))
         ).toBe('9.9.9.9')
+        // If the edge appends to a client-sent value, the last one is the edge's.
+        expect(clientIp(req({ 'Fly-Client-IP': '6.6.6.6, 9.9.9.9' }))).toBe('9.9.9.9')
     })
 
     it('otherwise takes the last X-Forwarded-For hop', () => {

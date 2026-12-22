@@ -31,16 +31,17 @@ export function clearRateLimit(key: string) {
 }
 
 // The client IP is not on the Fetch Request under react-router-serve, so it comes
-// from headers. This assumes the Fly edge is in front (it sets Fly-Client-IP and
-// overwrites any client-sent one) and that port 3000 is reachable only from the
-// proxy; reached directly, a client can send any value here.
-// Without Fly-Client-IP, fall back to the last X-Forwarded-For hop (the one the
-// nearest proxy appended).
+// from headers. This assumes the Fly edge is in front and port 3000 is reachable
+// only from the proxy; reached directly, a client can send any value here.
+// The edge sets Fly-Client-IP and is assumed to overwrite a client-sent one (not
+// documented by Fly). In case it appends instead, take the last comma-separated
+// value, as for X-Forwarded-For (used when Fly-Client-IP is absent).
+// shortcut: an IPv6 key is the full address, so a client with a /64 can rotate
+// addresses; key IPv6 on its /64, or add a higher per-email cap, if that is abused.
 export function clientIp(request: Request): string {
-    const ip =
-        request.headers.get('fly-client-ip')?.trim() ||
-        request.headers.get('x-forwarded-for')?.split(',').pop()?.trim() ||
-        'unknown'
+    const last = (name: string) =>
+        request.headers.get(name)?.split(',').pop()?.trim()
+    const ip = last('fly-client-ip') || last('x-forwarded-for') || 'unknown'
     // An IPv6 address is at most 45 characters; cap junk so keys stay small.
     return ip.slice(0, 45)
 }

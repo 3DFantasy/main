@@ -32,6 +32,11 @@ test.describe('login', () => {
 })
 
 test.describe('signup', () => {
+    // Signup is limited per IP: give each test its own so runs and retries can't trip it.
+    test.beforeEach(async ({ page }) => {
+        await page.setExtraHTTPHeaders({ 'Fly-Client-IP': `e2e-${Date.now()}-${Math.random()}` })
+    })
+
     test('creates a new account and redirects to /home', async ({ page, seedDb: _seedDb }) => {
         const email = uniqueEmail('signup-success')
         const password = 'password123'
