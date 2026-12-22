@@ -27,6 +27,9 @@
     border-radius: 0.5rem;
     background-color: transparent;
     color: hsl(var(--heroui-foreground));
+    /* HeroUI >= 3.2 Link inherits font size instead of forcing text-sm. */
+    font-size: 0.875rem;
+    line-height: 1.25rem;
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;

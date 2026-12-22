@@ -1,7 +1,7 @@
 import { default as bcrypt, default as bcryptjs } from 'bcryptjs'
 import { redirect } from 'react-router'
 import { Authenticator } from 'remix-auth'
-import { FormStrategy } from 'remix-auth-form'
+import { FormStrategy } from 'remix-auth/form'
 
 import { db } from '~/lib/db.server'
 import { sessionStorage } from '~/utils/auth/sessionStorage.server'
@@ -25,11 +25,7 @@ if (!sessionSecret) {
     throw new Error('SESSION_SECRET must be set')
 }
 
-// remix-auth v4: Authenticator no longer takes sessionStorage; the caller manages
-// the session/cookie write after a successful authenticate() call.
-const authenticator = new Authenticator<AuthAccount>()
-
-const loginFormStrategy = new FormStrategy(async ({ form }) => {
+const loginFormStrategy = new FormStrategy<AuthAccount>(async ({ form }) => {
     const email = form.get('email') as string
     const password = form.get('password') as string
     // form.get() is null or a File when a field is missing, despite the casts.
@@ -66,9 +62,7 @@ const loginFormStrategy = new FormStrategy(async ({ form }) => {
     } as AuthAccount
 })
 
-authenticator.use(loginFormStrategy, 'login')
-
-const signUpFormStrategy = new FormStrategy(async ({ form }) => {
+const signUpFormStrategy = new FormStrategy<AuthAccount>(async ({ form }) => {
     const email = form.get('email') as string
     const password = form.get('password') as string
     // form.get() is null or a File when a field is missing, despite the casts.
@@ -111,7 +105,11 @@ const signUpFormStrategy = new FormStrategy(async ({ form }) => {
     } as AuthAccount
 })
 
-authenticator.use(signUpFormStrategy, 'signup')
+// remix-auth v5: strategies are passed to the constructor. The Authenticator
+// does not touch the session; the caller commits it after authenticate().
+const authenticator = new Authenticator({
+    strategies: { login: loginFormStrategy, signup: signUpFormStrategy },
+})
 
 export { authenticator }
 

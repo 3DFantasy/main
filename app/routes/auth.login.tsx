@@ -1,6 +1,6 @@
 import { Button, Card, toast } from '@heroui/react'
 import { Form, useActionData, useLoaderData, useNavigation } from 'react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Input } from '~/components/ui/Input'
 import { ActionData, authLoginAction } from '~/actions/auth.login.server'
 import { authLoginLoader } from '~/loader/auth.login.server'
@@ -49,9 +49,12 @@ export default function Login() {
         setReactedActionData(actionData)
         if (actionData?.message) {
             setError({ email: true, password: true })
-            toast(actionData.message, { variant: 'danger' })
         }
     }
+    // toast() is a side effect: called during render it fires once per render attempt.
+    useEffect(() => {
+        if (actionData?.message) toast(actionData.message, { variant: 'danger' })
+    }, [actionData])
 
     const handleInputChange = (
         e: React.ChangeEvent<HTMLInputElement>,

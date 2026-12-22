@@ -62,12 +62,6 @@ export default function Unsubscribe() {
     >(undefined)
     if (fetcherData !== reactedFetcherData && account) {
         setReactedFetcherData(fetcherData)
-        if (fetcherData?.message) {
-            toast('Error', {
-                description: fetcherData.message,
-                variant: 'danger',
-            })
-        }
         if (fetcherData?.account) {
             const newSelected: string[] = []
             for (let i = 1; i <= 9; i++) {
@@ -78,12 +72,26 @@ export default function Unsubscribe() {
                 }
             }
             setSelected(newSelected)
+        }
+    }
+    // toast() is a side effect: called during render it fires once per render attempt.
+    // Keyed on the email, not `account`: loader revalidation replaces that object.
+    const email = account?.email
+    useEffect(() => {
+        if (!email) return
+        if (fetcherData?.message) {
+            toast('Error', {
+                description: fetcherData.message,
+                variant: 'danger',
+            })
+        }
+        if (fetcherData?.account) {
             toast('Updated', {
-                description: `Email notification subscription preferences have been updated for ${account.email}`,
+                description: `Email notification subscription preferences have been updated for ${email}`,
                 variant: 'success',
             })
         }
-    }
+    }, [fetcherData, email])
 
     return (
         <Card className="mt-4">
@@ -143,7 +151,7 @@ export default function Unsubscribe() {
                         {teamTitles.map((team) => {
                             return (
                                 <Checkbox key={team.value} value={team.value}>
-                                    {team.title}
+                                    <Checkbox.Content>{team.title}</Checkbox.Content>
                                 </Checkbox>
                             )
                         })}
