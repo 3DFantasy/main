@@ -105,25 +105,44 @@ describe('authSignupAction', () => {
         expect(response!.headers.get('location')).toBe('/home?nextUrl=/settings')
     })
 
-    it('blocks an IP+email after 10 attempts', async () => {
-        const body = { email: 'not-an-email', password: 'password123' }
-        const ip = { 'X-Forwarded-For': '203.0.113.8' }
-        const req = () => {
-            const fd = new FormData()
-            for (const [k, v] of Object.entries(body)) fd.set(k, v)
-            return new Request('http://localhost/auth/signup', {
-                method: 'POST',
-                body: fd,
-                headers: ip,
-            })
+    it('rejects an over-long email before it is counted', async () => {
+        const fd = () => {
+            const f = new FormData()
+            f.set('email', `${'a'.repeat(250)}@t.co`)
+            f.set('password', 'password123')
+            return f
         }
-        for (let i = 0; i < 10; i++) {
-            expect(await authSignupAction(req())).toEqual({
+        for (let i = 0; i < 11; i++) {
+            const request = new Request('http://localhost/auth/signup', {
+                method: 'POST',
+                body: fd(),
+                headers: { 'Fly-Client-IP': '203.0.113.11' },
+            })
+            expect(await authSignupAction(request)).toEqual({
                 message: 'Not a valid email, try a different one',
                 code: 402,
             })
         }
-        expect(await authSignupAction(req())).toEqual({
+    })
+
+    it('blocks an IP after 10 attempts, whatever the email', async () => {
+        const req = (i: number) => {
+            const fd = new FormData()
+            fd.set('email', `not-an-email-${i}`)
+            fd.set('password', 'password123')
+            return new Request('http://localhost/auth/signup', {
+                method: 'POST',
+                body: fd,
+                headers: { 'Fly-Client-IP': '203.0.113.8' },
+            })
+        }
+        for (let i = 0; i < 10; i++) {
+            expect(await authSignupAction(req(i))).toEqual({
+                message: 'Not a valid email, try a different one',
+                code: 402,
+            })
+        }
+        expect(await authSignupAction(req(10))).toEqual({
             message: 'Too many attempts, please try again in 15 minutes',
             code: 402,
         })

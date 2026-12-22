@@ -4,7 +4,12 @@ import { Authenticator } from 'remix-auth'
 import { FormStrategy } from 'remix-auth/form'
 
 import { db } from '~/lib/db.server'
-import { clearRateLimit, clientIp, isRateLimited } from '~/utils/auth/rateLimit.server'
+import {
+    RATE_LIMIT_MAX_ATTEMPTS,
+    clearRateLimit,
+    clientIp,
+    countAttempt,
+} from '~/utils/auth/rateLimit.server'
 import { sessionStorage } from '~/utils/auth/sessionStorage.server'
 import { logger } from '~/utils/logger'
 import { parseEmail } from '../parse'
@@ -30,15 +35,20 @@ if (!sessionSecret) {
 
 const TOO_MANY_ATTEMPTS = 'Too many attempts, please try again in 15 minutes'
 
-// Counts an attempt and throws once this IP has made too many on this email.
-// Returns the key so a successful login can clear it.
-function checkRateLimit(action: string, request: Request, email: string) {
-    const key = `${action}:${clientIp(request)}:${email.trim().toLowerCase()}`
-    if (isRateLimited(key)) {
-        logger.warn('auth.server.ts', `${action} rate limited: ${key}`)
+// The longest valid email address; longer input is rejected before it is used as a
+// rate-limit key, so junk can't fill memory.
+const MAX_EMAIL_LENGTH = 254
+
+// Counts an attempt on `key` and throws once it has made too many this window.
+function checkRateLimit(key: string) {
+    const count = countAttempt(key)
+    if (count > RATE_LIMIT_MAX_ATTEMPTS) {
+        // Log only the first block per key per window: app.log has no rotation.
+        if (count === RATE_LIMIT_MAX_ATTEMPTS + 1) {
+            logger.warn('auth.server.ts', `rate limited: ${key}`)
+        }
         throw new AuthFormError(TOO_MANY_ATTEMPTS)
     }
-    return key
 }
 
 // Compared against when the email is unknown, so that case costs the same bcrypt
@@ -52,12 +62,16 @@ const loginFormStrategy = new FormStrategy<AuthAccount>(async ({ form, request }
     if (
         typeof email !== 'string' ||
         !email ||
+        email.length > MAX_EMAIL_LENGTH ||
         typeof password !== 'string' ||
         !password
     ) {
         throw new AuthFormError('Incorrect credentials, please try again')
     }
-    const rateLimitKey = checkRateLimit('login', request, email)
+    // Per IP + email: slows password guessing on one account without letting
+    // one IP lock everyone out.
+    const rateLimitKey = `login:${clientIp(request)}:${email.trim().toLowerCase()}`
+    checkRateLimit(rateLimitKey)
 
     const account = await db.account.findUnique({
         where: { email: email },
@@ -86,13 +100,15 @@ const signUpFormStrategy = new FormStrategy<AuthAccount>(async ({ form, request 
     const email = form.get('email') as string
     const password = form.get('password') as string
     // form.get() is null or a File when a field is missing, despite the casts.
-    if (typeof email !== 'string' || !email) {
+    if (typeof email !== 'string' || !email || email.length > MAX_EMAIL_LENGTH) {
         throw new AuthFormError('Not a valid email, try a different one')
     }
     if (typeof password !== 'string') {
         throw new AuthFormError('Password must be 8 characters in length')
     }
-    checkRateLimit('signup', request, email)
+    // Per IP only: each signup uses a new email, so a per-email key would limit nothing.
+    // This slows bulk signups from one IP; it does not stop email discovery.
+    checkRateLimit(`signup:${clientIp(request)}`)
 
     const existingAccount = await db.account.findUnique({
         where: { email: email },
