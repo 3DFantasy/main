@@ -38,7 +38,7 @@ describe('apiTeamCheckAction with Redis unreachable', () => {
 
         expect(result).toMatchObject({ code: 503, count: 0, api: 'teamCheck' })
         expect((result as { message: string }).message).toMatch(/queue/i)
-        // No client may keep retrying: the longest retry delay so far is ~1s.
+        // No client may keep retrying (retry delays here are well under 1.5s).
         const attempts = connects.mock.calls.length
         await new Promise((r) => setTimeout(r, 1500))
         expect(connects.mock.calls.length).toBe(attempts)

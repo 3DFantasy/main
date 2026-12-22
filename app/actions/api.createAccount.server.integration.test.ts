@@ -5,7 +5,6 @@ import { apiCreateAccountAction } from './api.createAccount.server'
 import {
     createTestAccount,
     createTestDepthChart,
-    createTestDepthChartList,
 } from '../../tests/helpers/factories'
 import { getTestDb } from '../../tests/helpers/db'
 import { authCookieFor } from '../../tests/helpers/session'
@@ -79,22 +78,7 @@ describe('apiCreateAccountAction', () => {
 
     it('creates the account for an admin', async () => {
         const { account: admin } = await createTestAccount({ role: 'ADMIN' })
-        // The action links the welcome email to depth chart id 1.
-        const list = await createTestDepthChartList()
-        await getTestDb().depthChart.upsert({
-            where: { id: 1 },
-            update: {},
-            create: {
-                id: 1,
-                teamId: list.teamId,
-                depthChartListId: list.id,
-                title: 'Week 1',
-                value: 'https://example.com/w1',
-                year: 2026,
-                season: 'regular',
-                week: 1,
-            },
-        })
+        await createTestDepthChart()
 
         const result = await apiCreateAccountAction(
             await makeRequest('new@test.local', admin)
@@ -116,9 +100,13 @@ describe('apiCreateAccountAction', () => {
 
     it('links the email to the first depth chart when id 1 is gone', async () => {
         const { account: admin } = await createTestAccount({ role: 'ADMIN' })
+        // Two charts, so one survives deleting id 1 even on a fresh DB.
+        await createTestDepthChart()
         await createTestDepthChart()
         await getTestDb().depthChart.deleteMany({ where: { id: 1 } })
-        const chart = await getTestDb().depthChart.findFirstOrThrow()
+        const chart = await getTestDb().depthChart.findFirstOrThrow({
+            orderBy: { id: 'asc' },
+        })
 
         const result = await apiCreateAccountAction(
             await makeRequest('new@test.local', admin)
