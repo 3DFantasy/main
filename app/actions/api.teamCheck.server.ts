@@ -1,4 +1,5 @@
 import { resqueTask } from '~/resque/main.server'
+import { requireAdmin } from '~/utils/auth/auth.server'
 import { parseApiTeamCheckAction } from '~/utils/parse/actions/api.teamCheck.server'
 
 import type { TeamId } from '~/types'
@@ -11,6 +12,8 @@ export type TeamCheckActionData = {
 }
 
 export const apiTeamCheckAction = async (request: Request) => {
+    await requireAdmin(request)
+
     let count = 0
 
     const formData = await request.formData()

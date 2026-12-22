@@ -1,19 +1,25 @@
 import { PrismaClient } from '@prisma/client'
 
-let db: PrismaClient
+// Password hashes never leave the server: every account query omits them unless
+// it opts back in with `omit: { password: false }` (login and password change only).
+const newClient = () =>
+    new PrismaClient({ omit: { account: { password: true } } })
+type Db = ReturnType<typeof newClient>
+
+let db: Db
 declare global {
-    var __db: PrismaClient | undefined
+    var __db: Db | undefined
 }
 
 if (process.env.NODE_ENV === 'production') {
-    db = new PrismaClient()
+    db = newClient()
     db.$connect()
 } else if (process.env.NODE_ENV === 'test') {
     // Test runs against a real Postgres test DB; DATABASE_URL is set via .env.test.
-    db = new PrismaClient()
+    db = newClient()
 } else {
     if (!global.__db) {
-        global.__db = new PrismaClient()
+        global.__db = newClient()
         global.__db.$connect()
     }
     db = global.__db

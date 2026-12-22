@@ -1,9 +1,10 @@
 import { db } from '~/lib/db.server'
+import { requireAdmin } from '~/utils/auth/auth.server'
 import { generatePassword, sendMail } from '~/utils/index.server'
 import { getEmailTemplate } from '~/utils/m365/emailTemplate.server'
 import { parseApiCreateAccountAction } from '~/utils/parse/actions/api.createAccount.server'
 
-import type { Account } from '~/lib/db.server'
+import type { Account } from '~/types'
 
 export type CreateAccountActionData = {
     account?: Account
@@ -14,6 +15,8 @@ export type CreateAccountActionData = {
 }
 
 export const apiCreateAccountAction = async (request: Request) => {
+    await requireAdmin(request)
+
     const formData = await request.formData()
 
     const form = await parseApiCreateAccountAction({ formData })
