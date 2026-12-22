@@ -205,12 +205,12 @@ export const initWorker = async ({ schedule, team }: InitWorkerProps) => {
         }
     }
 
-    // Set up graceful shutdown
-    if (!process.listenerCount('SIGTERM')) {
-        process.on('SIGTERM', shutdown)
-    }
-    if (!process.listenerCount('SIGINT')) {
-        process.on('SIGINT', shutdown)
+    // Set up graceful shutdown. Check for our own handler, not any handler:
+    // react-router-serve adds its own SIGTERM/SIGINT listener before this runs.
+    for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+        if (!process.listeners(signal).includes(shutdown)) {
+            process.on(signal, shutdown)
+        }
     }
 
     return activeWorkers

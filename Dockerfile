@@ -49,4 +49,4 @@ ENV NODE_ENV=production
 ENV PORT=3000
 EXPOSE 3000
 
-CMD ["npm", "run", "start"]
+CMD ["node", "./node_modules/@react-router/serve/bin.js", "./build/server/index.js"]
