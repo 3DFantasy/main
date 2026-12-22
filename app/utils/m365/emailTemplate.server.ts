@@ -17,7 +17,7 @@ export type GetEmailTemplateInput = {
             uuid: string
             plainText: string
         }
-        depthChart: {
+        depthChart?: {
             uuid: string
         }
     }
@@ -146,7 +146,10 @@ export const getEmailTemplate = ({
       <p>${createAccountProps.account.plainText}</p>
       <a href="https://3dfantasy.ca/auth/login/">Click here for login page</a>
     `
-        const unsubscribeUrl = `https://3dfantasy.ca/unsubscribe/${createAccountProps.account.uuid}/${createAccountProps.depthChart.uuid}`
+        // No depth chart yet means no unsubscribe page to link: send them to their settings instead.
+        const unsubscribeUrl = createAccountProps.depthChart
+            ? `https://3dfantasy.ca/unsubscribe/${createAccountProps.account.uuid}/${createAccountProps.depthChart.uuid}`
+            : 'https://3dfantasy.ca/settings/notifications'
 
         return getBaseTemplate(
             createAccountProps.title,

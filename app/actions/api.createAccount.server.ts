@@ -25,18 +25,18 @@ export const apiCreateAccountAction = async (request: Request) => {
         return { ...form.error, api: 'createAccount' }
     }
 
+    // Only used for the email's unsubscribe link, whose page needs a real depth chart.
+    const firstDepthChart = await db.depthChart.findFirst({
+        orderBy: { id: 'asc' },
+        select: { uuid: true },
+    })
+
     const generatedPassword = generatePassword({ length: 20 })
 
     const createdAccount = await db.account.create({
         data: {
             email: form.value.email,
             password: generatedPassword.hash,
-        },
-    })
-
-    const firstDepthChart = await db.depthChart.findUniqueOrThrow({
-        where: {
-            id: 1,
         },
     })
 
@@ -53,9 +53,7 @@ export const apiCreateAccountAction = async (request: Request) => {
                             uuid: createdAccount.uuid,
                             plainText: generatedPassword.plainText,
                         },
-                        depthChart: {
-                            uuid: firstDepthChart.uuid,
-                        },
+                        depthChart: firstDepthChart ?? undefined,
                     },
                 }),
                 contentType: 'HTML',
@@ -72,10 +70,12 @@ export const apiCreateAccountAction = async (request: Request) => {
     })
 
     if (sendMailResp.isErr) {
+        // The email is the only copy of the password: undo the account so the admin can retry.
+        await db.account.delete({ where: { id: createdAccount.id } })
         return {
-            account: createdAccount,
-            plainText: generatedPassword.plainText,
-            ...sendMailResp.error,
+            message: `Account not created: ${sendMailResp.error.message}`,
+            code: sendMailResp.error.code,
+            api: 'createAccount',
         }
     }
 
