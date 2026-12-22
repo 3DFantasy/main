@@ -1,10 +1,13 @@
-FROM node:20.19-bookworm-slim as build
+FROM node:24.24-bookworm-slim as build
 
 WORKDIR /app
 
 # Install packages needed to build node modules
 RUN apt-get update -qq && \
     apt-get install --no-install-recommends -y openssl
+
+# The build never launches a browser; don't download puppeteer's Chrome
+ENV PUPPETEER_SKIP_DOWNLOAD=true
 
 # Copy package files and install dependencies
 COPY package*.json ./
@@ -17,7 +20,7 @@ COPY . .
 RUN npm run build
 
 # Production stage
-FROM node:20.19-bookworm-slim
+FROM node:24.24-bookworm-slim
 
 WORKDIR /app
 
@@ -28,12 +31,12 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Set Puppeteer to use the installed Chromium
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+ENV PUPPETEER_SKIP_DOWNLOAD=true
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
 # Copy and install production dependencies
 COPY package*.json ./
-RUN npm install --omit-dev
+RUN npm install --omit=dev
 
 # Copy build artifacts
 COPY --from=build /app/.env ./
