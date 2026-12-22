@@ -14,6 +14,8 @@ env:
     REDIS_PORT: 6379
     REDIS_QUEUE: 3df-test
     DISABLE_RESQUE: 'true'
+    # Tests mock puppeteer (vitest.setup.ts) and Playwright brings its own browser: skip puppeteer's Chrome download.
+    PUPPETEER_SKIP_DOWNLOAD: 'true'
     TEAM_1_TITLE: Team One
     TEAM_1_ABBR: T1
     TEAM_2_TITLE: Team Two
