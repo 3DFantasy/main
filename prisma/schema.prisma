@@ -13,6 +13,8 @@ model Account {
   email             String   @unique
   password          String
   role              String   @default("USER")
+  // Bumped on password change: sessions carrying an older value are signed out.
+  sessionVersion    Int      @default(0)
   team1Notification Boolean  @default(true)
   team2Notification Boolean  @default(true)
   team3Notification Boolean  @default(true)

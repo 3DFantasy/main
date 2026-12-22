@@ -1,5 +1,6 @@
+import { data } from 'react-router'
 import { db } from '~/lib/db.server'
-import { requireAuth } from '~/utils/auth/auth.server'
+import { commitUserSession, requireAuth } from '~/utils/auth/auth.server'
 import { parseSettingsAccountAction } from '~/utils/parse/actions/settings.account.server'
 
 export type ActionData = {
@@ -21,16 +22,22 @@ export const settingsAccountAction = async (request: Request) => {
         return form.error
     }
 
-    await db.account.update({
+    // Bumping sessionVersion signs out every other session of this account;
+    // this one is re-issued with the new version so it stays signed in.
+    const { sessionVersion } = await db.account.update({
         where: {
             email: form.value.email,
         },
         data: {
             password: form.value.newPasswordHash,
+            sessionVersion: { increment: 1 },
         },
+        select: { sessionVersion: true },
+    })
+    const cookie = await commitUserSession(request, {
+        ...authAccount,
+        sessionVersion,
     })
 
-    return {
-        code: 200,
-    }
+    return data({ code: 200 }, { headers: { 'Set-Cookie': cookie } })
 }

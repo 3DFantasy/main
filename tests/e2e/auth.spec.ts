@@ -32,6 +32,11 @@ test.describe('login', () => {
 })
 
 test.describe('signup', () => {
+    // Signup is limited per IP: give each test its own so runs and retries can't trip it.
+    test.beforeEach(async ({ page }) => {
+        await page.setExtraHTTPHeaders({ 'Fly-Client-IP': `e2e-${Date.now()}-${Math.random()}` })
+    })
+
     test('creates a new account and redirects to /home', async ({ page, seedDb: _seedDb }) => {
         const email = uniqueEmail('signup-success')
         const password = 'password123'
@@ -85,8 +90,21 @@ test.describe('signup', () => {
 })
 
 test.describe('logout', () => {
-    test('logs out and redirects away from /home', async ({ authenticatedPage }) => {
-        await authenticatedPage.goto('/auth/logout')
-        await expect(authenticatedPage).toHaveURL(/\/auth\/login|\/$/)
+    test('the sidebar button logs out with a POST', async ({ authenticatedPage: page }) => {
+        const logoutRequest = page.waitForRequest(
+            (r) => new URL(r.url()).pathname.startsWith('/auth/logout')
+        )
+        await page.getByRole('button', { name: 'Log out' }).first().click()
+        expect((await logoutRequest).method()).toBe('POST')
+        await expect(page).toHaveURL(/\/auth\/login/)
+
+        await page.goto('/settings/account')
+        await expect(page).toHaveURL(/\/auth\/login/)
+    })
+
+    test('visiting /auth/logout does not log out', async ({ authenticatedPage: page }) => {
+        await page.goto('/auth/logout')
+        await page.goto('/settings/account')
+        await expect(page).toHaveURL(/\/settings\/account/)
     })
 })

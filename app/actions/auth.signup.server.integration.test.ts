@@ -10,6 +10,8 @@ function makeRequest(body: Record<string, string>, search = ''): Request {
     return new Request(`http://localhost/auth/signup${search}`, {
         method: 'POST',
         body: fd,
+        // Signup is limited per IP: a fresh one per request keeps tests from tripping it.
+        headers: { 'Fly-Client-IP': `test-${Math.random()}` },
     })
 }
 
@@ -103,5 +105,48 @@ describe('authSignupAction', () => {
         }
         expect(response).toBeDefined()
         expect(response!.headers.get('location')).toBe('/home?nextUrl=/settings')
+    })
+
+    it('rejects an over-long email before it is counted', async () => {
+        const fd = () => {
+            const f = new FormData()
+            f.set('email', `${'a'.repeat(250)}@t.co`)
+            f.set('password', 'password123')
+            return f
+        }
+        for (let i = 0; i < 11; i++) {
+            const request = new Request('http://localhost/auth/signup', {
+                method: 'POST',
+                body: fd(),
+                headers: { 'Fly-Client-IP': '203.0.113.11' },
+            })
+            expect(await authSignupAction(request)).toEqual({
+                message: 'Not a valid email, try a different one',
+                code: 402,
+            })
+        }
+    })
+
+    it('blocks an IP after 10 attempts, whatever the email', async () => {
+        const req = (i: number) => {
+            const fd = new FormData()
+            fd.set('email', `not-an-email-${i}`)
+            fd.set('password', 'password123')
+            return new Request('http://localhost/auth/signup', {
+                method: 'POST',
+                body: fd,
+                headers: { 'Fly-Client-IP': '203.0.113.8' },
+            })
+        }
+        for (let i = 0; i < 10; i++) {
+            expect(await authSignupAction(req(i))).toEqual({
+                message: 'Not a valid email, try a different one',
+                code: 402,
+            })
+        }
+        expect(await authSignupAction(req(10))).toEqual({
+            message: 'Too many attempts, please try again in 15 minutes',
+            code: 402,
+        })
     })
 })
