@@ -14,7 +14,7 @@ What each uniquely catches:
 
 -   **typecheck** — whole-program type errors. Vitest only typechecks the files it executes; `tsc` walks the entire graph and surfaces issues in files no test imports yet.
 -   **lint** — stale-closure `useEffect` deps (`react-hooks/exhaustive-deps`), missing `key` props in `.map()`, dead variables, a11y regressions. Errors fail the script; warnings are advisory.
--   **test** — Vitest unit (jsdom, no DB) plus integration (real Postgres against `threedf_test`, hits actual DAOs and React Router loaders/actions). Redis, Puppeteer, Microsoft Graph, and `@azure/identity` are mocked at the module boundary in `vitest.setup.ts`.
+-   **test** — Vitest unit (jsdom, no DB) plus integration (real Postgres against `threedf_test`, hits actual DAOs and React Router loaders/actions). node-resque, Puppeteer, Microsoft Graph, and `@azure/identity` are mocked at the module boundary in `vitest.setup.ts`; the resque tests in `app/resque/*.integration.test.ts` unmock node-resque and need a throwaway Redis at `REDIS_HOST`/`REDIS_PORT` (`docker run --rm -p 6379:6379 redis:7`).
 -   **test:e2e** — the only check that exercises a real Chromium against the React Router production build. Playwright's `webServer` runs `npm run build && npm start` with `DISABLE_RESQUE=true` and the full `.env.test` injected, so e2e is isolated from the dev `.env`.
 -   **build** — runs the production Vite + React Router pipeline. Only this catches `.server.ts`/client boundary leaks, route file format issues, and Vite resolution failures that don't surface in dev or unit tests.
 
@@ -24,7 +24,7 @@ CI runs all five via `.github/workflows/ci.yml` on every PR and on pushes to `ma
 
 -   **unit** — typecheck, lint, `npm run test:unit`. No DB. ~30s.
 -   **build** — `npm run build`. No DB. Catches `.server.ts`/client boundary leaks and Vite resolution errors that don't show up in unit tests.
--   **integration** — `prisma migrate deploy` → `npm run test:integration` against an ephemeral `postgres:16` service. Real DB, real Prisma queries.
+-   **integration** — `prisma migrate deploy` → `npm run test:integration` against ephemeral `postgres:16` and `redis:7` services. Real DB, real Prisma queries, real Redis for the resque tests.
 -   **e2e** — `prisma migrate deploy` → `playwright install` → `npm run test:e2e`. Playwright builds the app via its `webServer` config and drives a real Chromium against it.
 
 `integration` and `e2e` each run their own ephemeral `postgres:16` service rather than reaching the Pi. A green CI run is the floor, not a victory lap — flaky tests and missing coverage still hide bugs.

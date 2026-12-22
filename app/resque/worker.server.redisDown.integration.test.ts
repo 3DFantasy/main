@@ -1,14 +1,16 @@
 import Redis from 'ioredis'
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import { resqueTask } from './main.server'
 import { initWorker, shutdown } from './worker.server'
 import { logger } from '~/utils/logger'
 
-// Real node-resque and ioredis (vitest.setup.ts fakes node-resque) against a port nothing listens on.
+// Real node-resque (vitest.setup.ts fakes it) against a port nothing listens on.
 vi.unmock('node-resque')
-vi.unmock('ioredis')
 vi.hoisted(() => {
     process.env.REDIS_HOST = '127.0.0.1'
     process.env.REDIS_PORT = '1'
+    process.env.REDIS_USERNAME = 'it-user'
+    process.env.REDIS_PASSWORD = 'it-pass'
 })
 
 // connect() runs on the first connect and on every reconnect attempt.
@@ -42,5 +44,21 @@ describe('initWorker with Redis unreachable at boot', () => {
         await new Promise((r) => setTimeout(r, 2500))
         expect(connects.mock.calls.length).toBe(attempts)
         expect(unhandled).not.toHaveBeenCalled()
+    }, 30_000)
+
+    it('sends REDIS_USERNAME/REDIS_PASSWORD on every Redis client (worker and resqueTask)', async () => {
+        await expect(
+            resqueTask({ job: 'teamCheck', teamCheckProps: { teamId: 1 } })
+        ).rejects.toThrow()
+
+        // The worker's client(s) from the test above, plus resqueTask's.
+        const clients = new Set(connects.mock.contexts)
+        expect(clients.size).toBeGreaterThanOrEqual(2)
+        for (const client of clients) {
+            expect((client as Redis).options).toMatchObject({
+                username: 'it-user',
+                password: 'it-pass',
+            })
+        }
     }, 30_000)
 })

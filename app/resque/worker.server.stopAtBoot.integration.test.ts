@@ -3,9 +3,8 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 import { initWorker } from './worker.server'
 import { logger } from '~/utils/logger'
 
-// Real node-resque and ioredis (vitest.setup.ts fakes node-resque) against a port nothing listens on.
+// Real node-resque (vitest.setup.ts fakes it) against a port nothing listens on.
 vi.unmock('node-resque')
-vi.unmock('ioredis')
 vi.hoisted(() => {
     process.env.REDIS_HOST = '127.0.0.1'
     process.env.REDIS_PORT = '1'

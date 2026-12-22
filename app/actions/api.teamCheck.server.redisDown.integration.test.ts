@@ -5,9 +5,8 @@ import { apiTeamCheckAction } from './api.teamCheck.server'
 import { createTestAccount } from '../../tests/helpers/factories'
 import { authCookieFor } from '../../tests/helpers/session'
 
-// Real node-resque and ioredis (vitest.setup.ts fakes them) against a port nothing listens on.
+// Real node-resque (vitest.setup.ts fakes it) against a port nothing listens on.
 vi.unmock('node-resque')
-vi.unmock('ioredis')
 vi.hoisted(() => {
     process.env.REDIS_HOST = '127.0.0.1'
     process.env.REDIS_PORT = '1'

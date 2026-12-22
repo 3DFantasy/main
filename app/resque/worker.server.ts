@@ -135,6 +135,8 @@ async function startWorker(
         // Clean up stale workers before starting new one
         await cleanupStaleWorkers(worker.queueObject, queueTitle)
         await worker.start()
+        // Shutdown began while this start was in flight: let the catch below undo it.
+        if (stopping) throw new Error('stopping')
     } catch (error) {
         await worker.end().catch(() => {})
         // end() only closes a client that connected; one that never did would retry forever.
