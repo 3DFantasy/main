@@ -1,3 +1,4 @@
+import { expectTeamCheckboxesShowState } from '../helpers/checkbox'
 import { expect, test } from '../helpers/fixtures'
 
 test.describe('settings — page loads', () => {
@@ -12,6 +13,13 @@ test.describe('settings — page loads', () => {
         ).toBeVisible()
         const checkboxes = authenticatedPage.getByRole('checkbox')
         await expect(checkboxes).toHaveCount(9)
+    })
+
+    test('team checkboxes show a tick and a focus ring, and Space toggles them', async ({
+        authenticatedPage,
+    }) => {
+        await authenticatedPage.goto('/settings/notifications')
+        await expectTeamCheckboxesShowState(authenticatedPage)
     })
 
     test('account settings page loads', async ({ authenticatedPage }) => {

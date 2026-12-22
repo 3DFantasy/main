@@ -1,3 +1,4 @@
+import { expectTeamCheckboxesShowState } from '../helpers/checkbox'
 import { expect, test } from '../helpers/fixtures'
 import { createTestAccount } from '../helpers/factories'
 
@@ -6,6 +7,13 @@ test.describe('admin', () => {
         // The seedDb fixture creates the e2e user with role: 'ADMIN'.
         await authenticatedPage.goto('/admin')
         await expect(authenticatedPage).toHaveURL(/\/admin/)
+    })
+
+    test('team checkboxes show a tick and a focus ring, and Space toggles them', async ({
+        authenticatedPage,
+    }) => {
+        await authenticatedPage.goto('/admin')
+        await expectTeamCheckboxesShowState(authenticatedPage)
     })
 
     test('non-admin user is redirected to /home', async ({ page, seedDb: _seedDb }) => {

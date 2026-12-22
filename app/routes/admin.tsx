@@ -120,7 +120,12 @@ export default function Admin() {
                         {teamTitles.map((team, i) => {
                             return (
                                 <Checkbox key={i} value={team.value}>
-                                    <Checkbox.Content>{team.title}</Checkbox.Content>
+                                    <Checkbox.Content>
+                                        <Checkbox.Control>
+                                            <Checkbox.Indicator />
+                                        </Checkbox.Control>
+                                        {team.title}
+                                    </Checkbox.Content>
                                 </Checkbox>
                             )
                         })}
