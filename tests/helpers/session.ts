@@ -2,8 +2,8 @@ import { sessionStorage } from '../../app/utils/auth/sessionStorage.server'
 
 import type { Account } from '@prisma/client'
 
-// Build a Cookie header that satisfies authenticator.isAuthenticated for the given account.
-// remix-auth v3 stores the authenticated user under the session key `user`.
+// Build a Cookie header that getCurrentAccount/requireAuth accept for the given account.
+// commitUserSession (app/utils/auth/auth.server.ts) stores the user under the session key `user`.
 export async function authCookieFor(account: Account): Promise<string> {
     const session = await sessionStorage.getSession()
     session.set('user', {
