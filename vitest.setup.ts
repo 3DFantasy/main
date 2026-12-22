@@ -1,41 +1,21 @@
 import '@testing-library/jest-dom/vitest'
 import { vi } from 'vitest'
 
-vi.mock('ioredis', () => {
-    class FakeRedis {
-        async smembers() {
-            return []
-        }
-        async get() {
-            return null
-        }
-        async del() {
-            return 0
-        }
-        async srem() {
-            return 0
-        }
-        async quit() {
-            return 'OK'
-        }
-        on() {
-            return this
-        }
-    }
-    return { default: FakeRedis, Redis: FakeRedis }
-})
-
 vi.mock('node-resque', () => {
     class FakeQueue {
         async connect() {}
         async end() {}
         async enqueue() {}
+        async workers() {
+            return {}
+        }
         on() {
             return this
         }
     }
     class FakeWorker {
         options = { queues: [] }
+        queueObject = new FakeQueue()
         async connect() {}
         async start() {}
         async end() {}
