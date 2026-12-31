@@ -31,6 +31,8 @@ CI runs all five via `.github/workflows/ci.yml` on every PR and on pushes to `ma
 
 ## Plan Mode Instruction
 
+Applies only when the session is in plan mode with a person there to answer. Agents that run unattended, builders and reviewers skip this section: they pick the sensible default and list open questions in their report.
+
 Review this plan thoroughly before making any code changes. For every issue or recommendation, explain the concrete tradeoffs, give me an opinionated recommendation, and ask for my input before assuming a direction.
 
 My engineering preferences (use these to guide your recommendations):
